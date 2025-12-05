@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>簡易 MIDI 電吉他</title>
+<style>
+body{font-family:system-ui, -apple-system, Segoe UI, Roboto, Noto Sans, Arial, "PingFang TC", "Heiti TC", "Microsoft JhengHei", sans-serif;margin:0;padding:24px;background:#0f1220;color:#eaeef2}
+h1{font-size:20px;margin:0 0 12px}
+.controls{margin:16px 0 8px;display:flex;gap:8px;flex-wrap:wrap}
+button.primary{background:#3946a3;border:none;color:#fff;padding:8px 12px;border-radius:8px;cursor:pointer}
+button.ghost{background:transparent;border:1px solid #2d3566;color:#c8d0ff;padding:8px 12px;border-radius:8px;cursor:pointer}
+button.recording{background:#c92a2a;border:none;color:#fff;padding:8px 12px;border-radius:8px;cursor:pointer}
+button.recording::before{content:"● ";animation:blink 1s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+button.download{background:#087f5b;border:none;color:#fff;padding:8px 12px;border-radius:8px;cursor:pointer}
+button.download:disabled{opacity:.5;cursor:not-allowed}
+small{opacity:.8}
+.footer{margin-top:16px;font-size:12px;opacity:.75}
+
+/* 電吉他容器 */
+.guitar-container{display:flex;flex-direction:column;align-items:center;gap:0;max-width:1200px;margin:0 auto}
+
+/* 琴頭 Headstock - Ibanez 風格 */
+.headstock{width:200px;height:130px;background:linear-gradient(135deg,#d4b896,#e8d5b8 30%,#d4b896 70%,#c5a682);border-radius:0;position:relative;box-shadow:0 -2px 10px rgba(0,0,0,.3), inset 0 0 15px rgba(0,0,0,.15);border:2px solid rgba(0,0,0,.2);margin-bottom:-2px;clip-path:polygon(15% 0,85% 0,95% 5%,100% 12%,98% 30%,96% 50%,94% 70%,90% 85%,85% 95%,75% 100%,25% 100%,15% 95%,10% 85%,6% 70%,4% 50%,2% 30%,0 12%,5% 5%)}
+.headstock::before{content:"";position:absolute;top:15px;left:50%;transform:translateX(-50%);width:160px;height:85px;background:radial-gradient(ellipse at center,#e0c9a3 0%,transparent 70%);border-radius:50%}
+.tuning-pegs{display:flex;justify-content:space-between;padding:10px 20px 8px;position:relative;z-index:1}
+.tuning-peg{width:20px;height:20px;background:radial-gradient(circle at 30% 30%,#1a1a1a,#000);border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,.6), inset 0 1px 3px rgba(255,255,255,.2);border:1.5px solid rgba(0,0,0,.5);position:relative}
+.tuning-peg::after{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:8px;height:8px;background:#333;border-radius:50%;box-shadow:inset 0 1px 2px rgba(0,0,0,.8)}
+.brand-label{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);color:#000;font-size:16px;font-weight:900;text-shadow:0 1px 2px rgba(255,255,255,.5);letter-spacing:1px;font-family:Arial, sans-serif}
+
+/* 琴頸 Neck - Ibanez 楓木琴頸與深色指板（橫向） */
+.neck{background:linear-gradient(90deg,#d4b896,#e8d5b8 35%,#d4b896 70%,#c5a682);border-radius:0;padding:12px 14px;box-shadow:inset 0 0 0 2px rgba(0,0,0,.2), inset 0 0 25px rgba(0,0,0,.15), 0 2px 10px rgba(0,0,0,.3);position:relative;width:100%;display:flex;flex-direction:column;gap:0}
+.neck::before{content:"";position:absolute;top:0;left:0;right:0;bottom:0;background-image:repeating-linear-gradient(0deg,transparent,transparent 40px,rgba(0,0,0,.03) 40px,rgba(0,0,0,.03) 42px);pointer-events:none}
+.fret-row{display:flex;align-items:stretch;gap:0;flex-wrap:nowrap;position:relative;margin:0;min-height:40px;z-index:1}
+.fret-label{width:50px;min-width:50px;max-width:50px;display:flex;align-items:center;justify-content:center;color:#eaeef2;opacity:.85;font-size:12px;font-weight:600;position:relative;z-index:2}
+.fret{appearance:none;border:none;margin:0;padding:0;color:#eaeef2;background:rgba(60,40,30,.5);width:100%;cursor:pointer;position:relative;user-select:none;flex:1;min-height:40px;z-index:2}
+.fret:hover{background:rgba(45,35,25,.5)}
+.fret.playing{background:#3946a3;box-shadow:inset 0 0 10px rgba(57,70,163,.5)}
+.fret::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(180deg,#999,#ddd,#999);box-shadow:0 0 2px rgba(255,255,255,.2);z-index:3} /* fret wire */
+.fret-row.nut-row .fret::before{height:6px;background:linear-gradient(180deg,#ccc,#eee,#ccc);box-shadow:0 0 3px rgba(255,255,255,.4)} /* nut */
+.string-lines{position:absolute;top:0;left:50px;right:0;bottom:0;pointer-events:none;z-index:0;display:flex;gap:0}
+.string-line{flex:1;position:relative;height:100%}
+.string-line::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:2px;background:linear-gradient(180deg,rgba(255,255,255,.6),rgba(255,255,255,.3));pointer-events:none;box-shadow:0 0 3px rgba(255,255,255,.2);transform:translateX(-50%)}
+.marker{position:absolute;right:-18px;top:50%;width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.9);transform:translateY(-50%);box-shadow:0 0 3px rgba(255,255,255,.5);z-index:2}
+.markers{position:relative;width:0}
+
+/* 琴身 Body - Ibanez Superstrat 淺粉色雙切角風格 */
+.guitar-body{width:100%;max-width:680px;height:340px;background:linear-gradient(135deg,#ffc0cb,#ffb3c6 15%,#ffc0cb 40%,#ffa8c5 60%,#ffb3c6 85%,#ffc0cb);position:relative;box-shadow:0 4px 30px rgba(0,0,0,.35), inset 0 -30px 60px rgba(255,182,193,.3), inset 0 30px 60px rgba(255,255,255,.4);border:3px solid rgba(255,182,193,.4);border-top:none;margin-top:-2px;clip-path:polygon(8% 0,92% 0,97% 5%,100% 10%,98% 28%,96% 48%,93% 68%,90% 82%,85% 93%,75% 98%,50% 100%,25% 98%,15% 93%,10% 82%,7% 68%,4% 48%,2% 28%,0 10%,3% 5%);border-radius:0 0 20px 20px}
+.guitar-body::before{content:"";position:absolute;top:35px;left:50%;transform:translateX(-50%);width:85%;height:70%;background:radial-gradient(ellipse at center,rgba(255,255,255,.25) 0%,rgba(255,182,193,.1) 100%);border-radius:50%}
+.guitar-body::after{content:"";position:absolute;top:0;left:0;right:0;bottom:0;background:linear-gradient(135deg,transparent 0%,rgba(255,255,255,.3) 25%,transparent 50%,rgba(255,182,193,.1) 75%,transparent 100%);pointer-events:none}
+
+/* 護板 Pickguard - 薄荷綠 */
+.pickguard{position:absolute;top:0;left:50%;transform:translateX(-50%);width:78%;height:75%;background:linear-gradient(135deg,#b0f4e6,#a0e8d8 30%,#b0f4e6 70%,#90e0d0);clip-path:polygon(12% 0,88% 0,92% 8%,90% 25%,85% 45%,80% 62%,75% 75%,68% 85%,50% 90%,32% 85%,25% 75%,20% 62%,15% 45%,10% 25%,8% 8%);box-shadow:0 2px 15px rgba(0,0,0,.2), inset 0 0 30px rgba(255,255,255,.3);border:2px solid rgba(176,244,230,.6);z-index:1}
+.pickguard::before{content:"";position:absolute;top:20px;left:50%;transform:translateX(-50%);width:85%;height:60%;background:radial-gradient(ellipse at center,rgba(255,255,255,.2) 0%,transparent 70%);border-radius:50%}
+
+/* 拾音器 Pickups - Ibanez 兩個雙線圈（白色外殼） */
+.pickups{position:absolute;top:55px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:35px;width:70%;z-index:2}
+.pickup{width:100%;height:42px;background:linear-gradient(180deg,#f8f8f8,#e8e8e8);border:2px solid #ccc;border-radius:6px;box-shadow:inset 0 2px 4px rgba(255,255,255,.8), 0 2px 8px rgba(0,0,0,.3), inset 0 0 20px rgba(255,255,255,.5);position:relative}
+.pickup::before{content:"";position:absolute;top:8px;left:50%;transform:translateX(-50%);width:94%;height:26px;background:linear-gradient(180deg,#ffffff,#f0f0f0);border:1px solid #ddd;border-radius:4px;box-shadow:inset 0 1px 2px rgba(0,0,0,.1)}
+/* 六個銀色磁柱 */
+.pickup::after{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:86%;height:5px;background-image:repeating-linear-gradient(90deg,#c0c0c0 0px,#c0c0c0 2px,transparent 2px,transparent 13px);border-radius:1px}
+.pickup-label{position:absolute;bottom:-16px;left:50%;transform:translateX(-50%);color:rgba(0,0,0,.4);font-size:9px;text-transform:uppercase;letter-spacing:1px;font-weight:600}
+
+/* 琴橋 Bridge - Ibanez 顫音系統（鉻色/銀色） */
+.bridge{position:absolute;bottom:45px;left:50%;transform:translateX(-50%);width:75%;height:28px;background:linear-gradient(180deg,#e8e8e8,#c8c8c8);border:2px solid #aaa;border-radius:6px;box-shadow:0 4px 10px rgba(0,0,0,.5), inset 0 2px 5px rgba(255,255,255,.6), inset 0 -3px 8px rgba(0,0,0,.4);position:relative;z-index:2}
+.bridge::before{content:"";position:absolute;top:10px;left:50%;transform:translateX(-50%);width:93%;height:8px;background:linear-gradient(180deg,#d0d0d0,#b8b8b8);border:1px solid #999;border-radius:3px;box-shadow:inset 0 1px 2px rgba(255,255,255,.5)}
+.bridge::after{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:88%;height:2px;background:repeating-linear-gradient(90deg,#999 0px,#999 25px,transparent 25px,transparent 45px)}
+/* 輸出插孔 */
+.output-jack{position:absolute;bottom:15px;right:15%;width:24px;height:24px;background:radial-gradient(circle,#c0c0c0,#999);border:2px solid #888;border-radius:50%;box-shadow:0 2px 5px rgba(0,0,0,.4), inset 0 1px 2px rgba(255,255,255,.5);z-index:2}
+.output-jack::after{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:12px;height:12px;background:#333;border-radius:50%}
+
+/* 控制面板 Controls - Ibanez 兩個白色旋鈕 */
+.controls-panel{position:absolute;bottom:95px;right:12%;display:flex;gap:15px;z-index:2}
+.control-knob{width:38px;height:38px;background:radial-gradient(circle at 30% 30%,#ffffff,#e0e0e0);border:2px solid #ccc;border-radius:50%;box-shadow:0 3px 8px rgba(0,0,0,.4), inset 0 2px 5px rgba(255,255,255,.9), inset 0 -2px 5px rgba(0,0,0,.2);position:relative}
+.control-knob::before{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:30px;height:30px;background:radial-gradient(circle at 30% 30%,#f8f8f8,#d8d8d8);border-radius:50%;border:1px solid #bbb}
+.control-knob::after{content:"";position:absolute;top:9px;left:50%;transform:translateX(-50%);width:2px;height:9px;background:#888;border-radius:1px;box-shadow:0 0 2px rgba(0,0,0,.3)}
+.control-label{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);color:rgba(0,0,0,.5);font-size:8px;white-space:nowrap;font-weight:600;text-transform:uppercase;letter-spacing:0.5px}
+
+/* 拾音器選擇開關 Pickup Selector - 白色刀片式 */
+.pickup-selector{position:absolute;bottom:100px;left:50%;transform:translateX(-50%);width:60px;height:20px;background:linear-gradient(180deg,#ffffff,#e8e8e8);border:2px solid #ccc;border-radius:10px;box-shadow:0 2px 6px rgba(0,0,0,.4), inset 0 1px 3px rgba(0,0,0,.1);position:relative;z-index:2}
+.pickup-selector::before{content:"";position:absolute;top:3px;left:12px;width:10px;height:14px;background:linear-gradient(180deg,#f0f0f0,#d0d0d0);border:1px solid #aaa;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.pickup-selector::after{content:"1 2 3";position:absolute;top:24px;left:50%;transform:translateX(-50%);font-size:7px;color:rgba(0,0,0,.4);letter-spacing:3px;font-weight:600}
+</style>
+</head>
+<body>
+<h1>簡易 MIDI 電吉他</h1>
+<div class="controls">
+<button class="primary" id="resume">啟用音訊</button>
+<button class="ghost" id="stop">停止全部</button>
+<button class="ghost" id="record">開始錄音</button>
+<button class="download" id="download" disabled>下載錄音</button>
+<label style="display:flex;align-items:center;gap:6px">
+  音量 <input id="volume" type="range" min="0" max="1" step="0.01" value="0.5">
+</label>
+<label style="display:flex;align-items:center;gap:6px">
+  延音 <input id="sustain" type="range" min="0.2" max="3" step="0.1" value="1.2">
+</label>
+<label style="display:flex;align-items:center;gap:6px">
+  波形
+  <select id="wave">
+    <option value="sawtooth" selected>鋸齒</option>
+    <option value="triangle">三角</option>
+    <option value="square">方波</option>
+    <option value="sine">正弦</option>
+  </select>
+  失真 <input id="drive" type="range" min="0" max="40" step="1" value="12">
+</label>
+</div>
+<small>點擊每個品格來彈奏。標準調弦：E A D G B E。0–12 品同一行。</small>
+<div class="guitar-container">
+  <div class="headstock">
+    <div class="tuning-pegs">
+      <div class="tuning-peg"></div>
+      <div class="tuning-peg"></div>
+      <div class="tuning-peg"></div>
+    </div>
+    <div class="tuning-pegs" style="margin-top:12px">
+      <div class="tuning-peg"></div>
+      <div class="tuning-peg"></div>
+      <div class="tuning-peg"></div>
+    </div>
+    <div class="brand-label">IBANEZ</div>
+  </div>
+  <div id="guitar" class="neck" aria-label="guitar"></div>
+  <div class="guitar-body">
+    <div class="pickguard"></div>
+    <div class="pickup-selector"></div>
+    <div class="pickups">
+      <div class="pickup">
+        <div class="pickup-label">Neck</div>
+      </div>
+      <div class="pickup">
+        <div class="pickup-label">Bridge</div>
+      </div>
+    </div>
+    <div class="bridge"></div>
+    <div class="output-jack"></div>
+    <div class="controls-panel">
+      <div class="control-knob">
+        <div class="control-label">Volume</div>
+      </div>
+      <div class="control-knob">
+        <div class="control-label">Tone</div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="footer">僅使用 WebAudio（非系統 MIDI）。</div>
+<script>
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+const masterGain = audioCtx.createGain();
+masterGain.gain.value = 0.5;
+masterGain.connect(audioCtx.destination);
+
+// 錄音相關
+const recorderDestination = audioCtx.createMediaStreamDestination();
+let mediaRecorder = null;
+let recordedChunks = [];
+let isRecording = false;
+let recordedBlob = null;
+
+// UI controls
+const volumeEl = document.getElementById("volume");
+const sustainEl = document.getElementById("sustain");
+const waveEl = document.getElementById("wave");
+const driveEl = document.getElementById("drive");
+volumeEl.addEventListener("input", () => { masterGain.gain.value = Number(volumeEl.value); });
+
+// simple guitar-ish voice: detuned saws -> lowpass -> AMP env with quick attack/decay
+function playNote(frequency, duration = Number(sustainEl?.value || 1.2)) {
+  const now = audioCtx.currentTime;
+
+  const osc1 = audioCtx.createOscillator();
+  const osc2 = audioCtx.createOscillator();
+  const waveform = (waveEl?.value) || "sawtooth";
+  osc1.type = waveform;
+  osc2.type = waveform;
+  osc1.frequency.value = frequency;
+  osc2.frequency.value = frequency * 1.003;
+
+  const lpf = audioCtx.createBiquadFilter();
+  lpf.type = "lowpass";
+  lpf.frequency.setValueAtTime(2200, now);
+  lpf.Q.value = 0.8;
+
+  const drive = audioCtx.createWaveShaper();
+  const k = Number(driveEl?.value || 12);
+  drive.curve = makeDistortionCurve(k);
+
+  const amp = audioCtx.createGain();
+  amp.gain.setValueAtTime(0.0001, now);
+  amp.gain.exponentialRampToValueAtTime(1.0, now + 0.01);
+  amp.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+  osc1.connect(lpf);
+  osc2.connect(lpf);
+  lpf.connect(drive);
+  drive.connect(amp);
+  amp.connect(masterGain);
+
+  osc1.start(now);
+  osc2.start(now);
+  osc1.stop(now + duration + 0.05);
+  osc2.stop(now + duration + 0.05);
+
+  return { stop: () => { amp.disconnect(); } };
+}
+
+function makeDistortionCurve(amount) {
+  const k = typeof amount === "number" ? amount : 0;
+  const n_samples = 44100;
+  const curve = new Float32Array(n_samples);
+  const deg = Math.PI / 180;
+  for (let i = 0; i < n_samples; ++i) {
+    const x = (i * 2) / n_samples - 1;
+    curve[i] = (3 + k) * x * 20 * deg / (Math.PI + k * Math.abs(x));
+  }
+  return curve;
+}
+
+const standard = [82.41, 110.00, 146.83, 196.00, 246.94, 329.63]; // E2 A2 D3 G3 B3 E4
+const stringNames = ["E2","A2","D3","G3","B3","E4"];
+
+const guitarEl = document.getElementById("guitar");
+
+// compute visually realistic fret segment widths (nut->fret1 ... fret12->fret13)
+function computeFretSegments(count = 13){
+  const scale = 1; // relative
+  const pos = []; // position from nut as fraction of scale
+  for(let n=0;n<=count;n++){
+    pos[n] = 1 - 1/Math.pow(2, n/12);
+  }
+  const seg = [];
+  for(let n=0;n<count;n++){
+    seg[n] = pos[n+1] - pos[n];
+  }
+  const total = seg.reduce((a,b)=>a+b,0);
+  return seg.map(s=> (s/total)*100); // percentages
+}
+const segmentPercents = computeFretSegments(13); // for frets 0..12
+
+function createUI() {
+  guitarEl.innerHTML = "";
+  
+  // 添加弦名標籤（在指板上方）
+  const stringLabelsRow = document.createElement("div");
+  stringLabelsRow.style.display = "flex";
+  stringLabelsRow.style.marginBottom = "4px";
+  stringLabelsRow.style.paddingLeft = "50px";
+  stringLabelsRow.style.gap = "0";
+  stringLabelsRow.style.position = "relative";
+  stringLabelsRow.style.zIndex = "2";
+  for (let s = 0; s < 6; s++) {
+    const stringLabel = document.createElement("div");
+    stringLabel.textContent = stringNames[s];
+    stringLabel.style.flex = "1";
+    stringLabel.style.textAlign = "center";
+    stringLabel.style.color = "#eaeef2";
+    stringLabel.style.opacity = ".85";
+    stringLabel.style.fontSize = "11px";
+    stringLabel.style.fontWeight = "600";
+    stringLabelsRow.appendChild(stringLabel);
+  }
+  guitarEl.appendChild(stringLabelsRow);
+  
+  // 添加弦線容器
+  const stringLinesContainer = document.createElement("div");
+  stringLinesContainer.className = "string-lines";
+  for (let s = 0; s < 6; s++) {
+    const stringLine = document.createElement("div");
+    stringLine.className = "string-line";
+    stringLinesContainer.appendChild(stringLine);
+  }
+  guitarEl.appendChild(stringLinesContainer);
+  
+  // 橫向指板：每行是一個品格，每列是一根弦
+  for (let f = 0; f <= 12; f++) {
+    const row = document.createElement("div");
+    row.className = "fret-row" + (f === 0 ? " nut-row" : "");
+    
+    // 品格標籤（左側）
+    const label = document.createElement("div");
+    label.className = "fret-label";
+    label.textContent = f === 0 ? "0" : f.toString();
+    row.appendChild(label);
+
+    // 每根弦對應的按鈕（從最粗弦到最細弦：E2, A2, D3, G3, B3, E4）
+    for (let s = 0; s < 6; s++) {
+      const btn = document.createElement("button");
+      btn.className = "fret";
+      btn.title = `${stringNames[s]} 第 ${f} 品`;
+      const freq = standard[s] * Math.pow(2, f / 12);
+      btn.addEventListener("click", async () => {
+        if (audioCtx.state !== "running") await audioCtx.resume();
+        btn.classList.add("playing");
+        playNote(freq);
+        setTimeout(() => btn.classList.remove("playing"), 180);
+      });
+      row.appendChild(btn);
+    }
+
+    // 品格標記（3, 5, 7, 9, 12品）
+    if ([3, 5, 7, 9, 12].includes(f)) {
+      const marker = document.createElement("div");
+      marker.className = "marker";
+      row.appendChild(marker);
+    }
+
+    guitarEl.appendChild(row);
+  }
+}
+
+document.getElementById("resume").addEventListener("click", () => audioCtx.resume());
+document.getElementById("stop").addEventListener("click", () => audioCtx.close().then(() => location.reload()));
+
+// 錄音功能
+const recordBtn = document.getElementById("record");
+const downloadBtn = document.getElementById("download");
+
+// 將 masterGain 連接到錄音目的地（同時保持連接到 destination）
+masterGain.connect(recorderDestination);
+
+recordBtn.addEventListener("click", async () => {
+  if (!isRecording) {
+    // 開始錄音
+    try {
+      if (audioCtx.state !== "running") await audioCtx.resume();
+      
+      recordedChunks = [];
+      mediaRecorder = new MediaRecorder(recorderDestination.stream, {
+        mimeType: 'audio/webm;codecs=opus'
+      });
+      
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          recordedChunks.push(event.data);
+        }
+      };
+      
+      mediaRecorder.onstop = () => {
+        recordedBlob = new Blob(recordedChunks, { type: 'audio/webm;codecs=opus' });
+        downloadBtn.disabled = false;
+      };
+      
+      mediaRecorder.start();
+      isRecording = true;
+      recordBtn.textContent = "停止錄音";
+      recordBtn.className = "recording";
+      downloadBtn.disabled = true;
+    } catch (err) {
+      console.error("錄音失敗:", err);
+      alert("無法開始錄音，請確認瀏覽器支援錄音功能。");
+    }
+  } else {
+    // 停止錄音
+    if (mediaRecorder && mediaRecorder.state !== "inactive") {
+      mediaRecorder.stop();
+    }
+    isRecording = false;
+    recordBtn.textContent = "開始錄音";
+    recordBtn.className = "ghost";
+  }
+});
+
+// 下載功能
+downloadBtn.addEventListener("click", () => {
+  if (recordedBlob) {
+    const url = URL.createObjectURL(recordedBlob);
+    const a = document.createElement("a");
+    const timestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, -5);
+    a.href = url;
+    a.download = `電吉他錄音-${timestamp}.webm`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+});
+
+createUI();
+
+// Web MIDI (optional)
+if (navigator.requestMIDIAccess) {
+  navigator.requestMIDIAccess().then((midi) => {
+    for (const input of midi.inputs.values()) {
+      input.onmidimessage = (msg) => {
+        const [status, data1, data2] = msg.data;
+        const command = status & 0xf0;
+        if (command === 0x90 && data2 > 0) { // note on
+          const noteNumber = data1;
+          const freq = 440 * Math.pow(2, (noteNumber - 69) / 12);
+          if (audioCtx.state !== "running") audioCtx.resume();
+          playNote(freq);
+        }
+        // Note-off ignored (one-shot env). Could add sustained voices if needed.
+      };
+    }
+    midi.onstatechange = () => {
+      for (const input of midi.inputs.values()) {
+        input.onmidimessage = input.onmidimessage || (()=>{});
+      }
+    };
+  }).catch(()=>{});
+}
+</script>
+</body>
+</html>
